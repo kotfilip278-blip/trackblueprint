@@ -1,3 +1,39 @@
+const MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.0-flash',
+  'gemini-2.0-flash'
+];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function callGemini(model, apiKey, prompt) {
+  const aiRes = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json' }
+      })
+    }
+  );
+
+  const aiJson = await aiRes.json();
+  if (!aiRes.ok || aiJson.error) {
+    throw new Error(aiJson.error?.message || aiRes.statusText);
+  }
+
+  const rawText = aiJson.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!rawText) {
+    throw new Error('Pusta odpowiedź z modelu ' + model);
+  }
+
+  const cleaned = rawText.replace(/```json|```/g, '').trim();
+  return JSON.parse(cleaned);
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Użyj metody POST' });
@@ -9,7 +45,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Podaj poprawny link do YouTube' });
     }
 
-    // 1. Pobieramy tytuł i kanał z YouTube
+    // 1. Pobieramy prawdziwy tytuł i kanał z YouTube
     const oembedRes = await fetch(
       `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`
     );
@@ -20,7 +56,7 @@ export default async function handler(req, res) {
     const trackTitle = ytData.title;
     const channel = ytData.author_name;
 
-    // 2. Sprawdzamy, czy klucz jest ustawiony
+    // 2. Sprawdzamy klucz API
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(500).json({ error: 'Brak zmiennej GEMINI_API_KEY na Vercel!' });
@@ -55,36 +91,23 @@ Zwróć WYŁĄCZNIE poprawny obiekt JSON w dokładnie takiej strukturze:
 }
 `;
 
-    const aiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' }
-        })
+    // 3. Próbujemy modele po kolei (2 rundy z krótką pauzą)
+    let lastError = null;
+    for (let round = 0; round < 2; round++) {
+      for (const model of MODELS) {
+        try {
+          const blueprint = await callGemini(model, apiKey, prompt);
+          return res.status(200).json(blueprint);
+        } catch (err) {
+          lastError = err;
+        }
       }
-    );
-
-    const aiJson = await aiRes.json();
-
-    // Jeśli Google zwróciło błąd (np. zły klucz), pokażemy go wprost!
-    if (!aiRes.ok || aiJson.error) {
-      return res.status(500).json({
-        error: 'Błąd Gemini API: ' + (aiJson.error?.message || aiRes.statusText)
-      });
+      if (round === 0) await sleep(1200);
     }
 
-    const rawText = aiJson.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
-      return res.status(500).json({ error: 'Gemini nie zwróciło żadnego tekstu.' });
-    }
-
-    const cleaned = rawText.replace(/```json|```/g, '').trim();
-    const blueprint = JSON.parse(cleaned);
-
-    return res.status(200).json(blueprint);
+    return res.status(503).json({
+      error: 'Wszystkie modele Gemini są chwilowo przeciążone. Spróbuj ponownie za chwilę. (' + (lastError?.message || 'brak odpowiedzi') + ')'
+    });
   } catch (err) {
     return res.status(500).json({ error: 'Błąd serwera: ' + err.message });
   }
