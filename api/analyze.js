@@ -9,6 +9,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Podaj poprawny link do YouTube' });
     }
 
+    // 1. Pobieramy tytuł i kanał z YouTube
     const oembedRes = await fetch(
       `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`
     );
@@ -19,7 +20,12 @@ export default async function handler(req, res) {
     const trackTitle = ytData.title;
     const channel = ytData.author_name;
 
+    // 2. Sprawdzamy, czy klucz jest ustawiony
     const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.status(500).json({ error: 'Brak zmiennej GEMINI_API_KEY na Vercel!' });
+    }
+
     const prompt = `
 Jesteś producentem muzycznym. Przeanalizuj utwór: "${trackTitle}" (kanał: "${channel}").
 Użytkownik posiada te płatne narzędzia (uwzględnij je, jeśli lista nie jest pusta): ${paidTools.join(', ') || 'brak (użyj wyłącznie darmowych)'}.
@@ -62,8 +68,21 @@ Zwróć WYŁĄCZNIE poprawny obiekt JSON w dokładnie takiej strukturze:
     );
 
     const aiJson = await aiRes.json();
+
+    // Jeśli Google zwróciło błąd (np. zły klucz), pokażemy go wprost!
+    if (!aiRes.ok || aiJson.error) {
+      return res.status(500).json({
+        error: 'Błąd Gemini API: ' + (aiJson.error?.message || aiRes.statusText)
+      });
+    }
+
     const rawText = aiJson.candidates?.[0]?.content?.parts?.[0]?.text;
-    const blueprint = JSON.parse(rawText);
+    if (!rawText) {
+      return res.status(500).json({ error: 'Gemini nie zwróciło żadnego tekstu.' });
+    }
+
+    const cleaned = rawText.replace(/```json|```/g, '').trim();
+    const blueprint = JSON.parse(cleaned);
 
     return res.status(200).json(blueprint);
   } catch (err) {
