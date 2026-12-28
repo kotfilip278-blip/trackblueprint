@@ -1,8 +1,7 @@
 const MODELS = [
   'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
-  'gemini-3.0-flash'
+  'gemini-3.5-flash'
 ];
 
 async function callGemini(model, apiKey, prompt) {
@@ -137,18 +136,18 @@ Zwróć WYŁĄCZNIE poprawny obiekt JSON w dokładnie takiej strukturze:
 }
 `;
 
-    let lastError = null;
+    const errors = [];
     for (const model of MODELS) {
       try {
         const blueprint = await callGemini(model, apiKey, prompt);
         return res.status(200).json(blueprint);
       } catch (err) {
-        lastError = err;
+        errors.push(`${model}: ${err.message}`);
       }
     }
 
     return res.status(503).json({
-      error: 'Serwery AI chwilowo nie odpowiadają. Spróbuj za chwilę. (' + (lastError?.message || 'timeout') + ')'
+      error: 'Błędy modeli: ' + errors.join(' | ')
     });
   } catch (err) {
     return res.status(500).json({ error: 'Błąd serwera: ' + err.message });
