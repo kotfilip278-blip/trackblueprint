@@ -1,13 +1,13 @@
 const MODELS = [
+  'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
   'gemini-3.5-flash',
-  'gemini-3.0-flash',
-  'gemini-2.0-flash'
+  'gemini-3.0-flash'
 ];
 
 async function callGemini(model, apiKey, prompt) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 9000); // max 9s na bogaty JSON
+  const timeout = setTimeout(() => controller.abort(), 300000); // max 5 minut (300 000 ms)
 
   try {
     const aiRes = await fetch(
