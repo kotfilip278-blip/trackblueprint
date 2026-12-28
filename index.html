@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrackBlueprint AI — Generator Ściąg Produkcyjnych</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: #0b0f19;
+      color: #e2e8f0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+    .glass {
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      backdrop-filter: blur(12px);
+    }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      .no-print { display: none !important; }
+      .print-card {
+        background: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #0f172a !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+      }
+      .print-text-dark { color: #0f172a !important; }
+      .print-muted { color: #475569 !important; }
+      @page { margin: 12mm; }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+  <div class="max-w-5xl mx-auto px-4 py-6 md:py-10">
+
+    <!-- Header -->
+    <header class="no-print flex flex-wrap items-center justify-between gap-4 mb-6 glass rounded-2xl p-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-fuchsia-500 flex items-center justify-center text-white font-bold text-xl shadow-lg">
+          ♪
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight text-white">
+            TrackBlueprint <span class="text-fuchsia-400">AI</span>
+          </h1>
+          <p class="text-xs text-slate-400">Generator Ściąg Produkcyjnych (z linku YouTube → PDF)</p>
+        </div>
+      </div>
+      <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition cursor-pointer">
+        Zapisz PDF / Drukuj
+      </button>
+    </header>
+
+    <!-- Panel główny -->
+    <section class="no-print glass rounded-2xl p-5 md:p-6 mb-8 shadow-2xl">
+      <label for="youtubeUrl" class="block text-sm font-semibold text-slate-200 mb-2">
+        Wklej link do dowolnego utworu z YouTube:
+      </label>
+      <div class="flex flex-col sm:flex-row gap-3 mb-4">
+        <input
+          id="youtubeUrl"
+          type="text"
+          placeholder="https://www.youtube.com/watch?v=..."
+          class="flex-1 px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-purple-500"
+        />
+        <button
+          id="generateBtn"
+          onclick="generateFromYouTube()"
+          class="px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 hover:opacity-95 text-white font-bold text-sm transition cursor-pointer whitespace-nowrap"
+        >
+          ⚡ Generuj ściągę PDF
+        </button>
+      </div>
+
+      <!-- Przełącznik płatnych programów -->
+      <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-4 mb-5">
+        <p class="text-sm font-semibold text-white mb-1">
+          Czy posiadasz płatne programy, wtyczki lub banki sampli?
+        </p>
+        <p class="text-xs text-slate-400 mb-3">
+          Automatycznie uwzględnimy je w całej ściądze i dopasujemy instrukcję krok po kroku.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            id="btnFreeOnly"
+            onclick="setPaidMode(false)"
+            class="px-4 py-2.5 rounded-xl border border-emerald-500 bg-emerald-500/15 text-emerald-300 font-semibold text-sm transition cursor-pointer"
+          >
+            Nie — tylko darmowe
+          </button>
+          <button
+            type="button"
+            id="btnHasPaid"
+            onclick="setPaidMode(true)"
+            class="px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 text-slate-300 font-semibold text-sm transition cursor-pointer"
+          >
+            Tak — chcę je uwzględnić
+          </button>
+        </div>
+
+        <!-- Rozwijany panel z wyszukiwarką -->
+        <div id="paidToolsPanel" class="hidden mt-4 pt-4 border-t border-slate-800">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <input
+              id="toolSearch"
+              type="text"
+              oninput="filterTools()"
+              placeholder="Szukaj np. FL Studio, Serum, Splice, FabFilter..."
+              class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500"
+            />
+            <button
+              type="button"
+              onclick="clearPaidTools()"
+              class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer"
+            >
+              Wyczyść (<span id="selectedCount">0</span>)
+            </button>
+          </div>
+          <div id="toolsGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+            <!-- Generowane przez JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Presety -->
+      <div>
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+          Lub kliknij gotowy przykład (działa bez backendu):
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <button onclick="loadPreset('dnb')" class="text-left p-3 rounded-xl bg-purple-950/40 hover:bg-purple-900/50 border border-purple-700/50 transition cursor-pointer">
+            <div class="font-semibold text-sm text-white">1. Rudimental – Waiting All Night</div>
+            <div class="text-xs text-purple-300">Liquid DnB • 175 BPM • F#m</div>
+          </button>
+          <button onclick="loadPreset('ukg')" class="text-left p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 transition cursor-pointer">
+            <div class="font-semibold text-sm text-white">2. Fred again.. – Delilah</div>
+            <div class="text-xs text-sky-300">UK Garage / House • 134 BPM • Am</div>
+          </button>
+          <button onclick="loadPreset('drill')" class="text-left p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 transition cursor-pointer">
+            <div class="font-semibold text-sm text-white">3. Central Cee – Doja</div>
+            <div class="text-xs text-emerald-300">UK Drill • 140 BPM • Gm</div>
+          </button>
+        </div>
+      </div>
+
+      <p id="statusMsg" class="hidden mt-4 text-sm text-center font-medium"></p>
+    </section>
+
+    <!-- Wygenerowana ściąga -->
+    <main id="blueprintOutput" class="space-y-6">
+      <!-- Wypełniane dynamicznie przez renderBlueprint() -->
+    </main>
+
+    <!-- Stopka -->
+    <footer class="mt-12 pt-6 border-t border-slate-800 text-center text-xs text-slate-500">
+      TrackBlueprint AI jest niezależnym narzędziem edukacyjnym. Wszystkie nazwy utworów, artystów i oprogramowania służą wyłącznie celom informacyjnym/inspiracyjnym i należą do ich właścicieli.
+    </footer>
+
+  </div>
+
+  <script>
+    const TOOLS_CATALOG = {
+      'DAW': ['FL Studio', 'Ableton Live', 'Logic Pro', 'Reaper', 'Cubase', 'Studio One'],
+      'Syntezatory': ['Serum', 'Omnisphere', 'Nexus', 'Sylenth1', 'Kontakt', 'Pigments', 'Diva'],
+      'Sample': ['Splice', 'Loopcloud', 'Arcade (Output)', 'Cymatics (płatne)'],
+      'Efekty / Miks': ['FabFilter Pro-Q 3', 'FabFilter Pro-C 2', 'Valhalla VintageVerb', 'Soundtoys', 'iZotope Ozone', 'RC-20']
+    };
+
+    const PRESETS = {
+      dnb: {
+        title: 'Rudimental – Waiting All Night (inspiracja)',
+        genre: 'Liquid Drum & Bass',
+        bpm: 175,
+        key: 'F#m',
+        chords: 'F#m - D - A - E / C#m',
+        totalBars: 144,
+        tracks: {
+          vocal: 'Główny motyw wokalny w zwrotce, krótkie pocięte frazy (vocal chops) w dropie i przyspieszające okrzyki w build-upie.',
+          lead: 'Energetyczne syntetyczne dęciaki (brass stabs) i chwytliwy lead w dropie; filtrowany sweep w build-upie.',
+          chords: 'Pełne, soulowe akordy fortepianu w Intro/Break oraz rytmiczne uderzenia podbijające bębny w Dropie.',
+          bass: 'Głęboki sub-bas (40–60 Hz) podążający za prymami akordów oraz falujący bas typu Reese w Dropie 2.',
+          drums: 'Szybki łamany rytm 175 BPM: Stopa na 1, Werbel na 1.3, Stopa na 2.2, Werbel na 3.4 + snare roll przed dropem.',
+          fx: 'Riser (ostatnie 8 taktów przed dropem), downlifter na 1. takcie dropu oraz szerokie tło ambientowe.'
+        },
+        stepByStep: [
+          'Krok 1 (Ustawienie projektu): Utwórz 6 ścieżek i pokoloruj je (Fiolet=Wokal, Pomarańcz=Brassy, Niebieski=Pianino, Czerwony=Sub-bas, Zielony=Bębny, Żółty=FX). U góry programu wpisz tempo 175 BPM i ustaw markery: Intro (1–16), Verse 1 (17–32), Build-up 1 (33–40), Drop 1 (41–72), Break 1 (73–88), Build-up 2 (89–96), Drop 2 (97–128), Outro (129–144).',
+          'Krok 2 (Bębny w Dropie 1): Na zieloną ścieżkę przeciągnij pętlę DnB 170–175 BPM albo postaw Stopę na 1 i 2.2, a Werbel na 1.3 i 3.4. Upewnij się, że szczyty bębnów uderzają równo w pionowe kreski siatki.',
+          'Krok 3 (Akordy i Sub-bas): Na niebieskiej ścieżce ułóż akordy F#m – D – A – E. Skopiuj najniższe nuty akordów i wklej je na czerwoną ścieżkę (Sub-bas) — dzięki temu bas nigdy nie zafałszuje.',
+          'Krok 4 (EQ, Send Reverb i Sidechain): Na Wokalu, Pianinie i Brassach odetnij dół (High-Pass Filter) do 100–130 Hz. Załóż jedną szynę wysyłkową Reverb_Pokoj (Mix=100%, Decay=1.8–2.4s, Pre-delay=20–30ms, Low Cut=200Hz) i wyślij na nią Pianino 25%, Wokal 20%, Brassy 15%, Werbel 8%, Bas 0%. Na Sub-basie włącz Sidechain ze Stopy (Attack=0–2ms, Release=40–70ms, Ratio=4:1) i zjeżdżaj gałką Threshold, aż słupek redukcji GR drgnie do -4 / -6 dB.'
+        ]
+      },
+      ukg: {
+        title: 'Fred again.. – Delilah (inspiracja)',
+        genre: 'UK Garage / Emotional House',
+        bpm: 134,
+        key: 'Am',
+        chords: 'Am - F - C - G',
+        totalBars: 128,
+        tracks: {
+          vocal: 'Emocjonalne, pocięte fragmenty mowy i wokalu w pętli z wyraźnym pogłosem i delayem.',
+          lead: 'Miękkie, lekko przesterowane syntezatory i dzwonkowe arpeggia wchodzące w drugiej połowie dropu.',
+          chords: 'Ciepłe akordy elektrycznego pianina i szerokie pady budujące intymny klimat.',
+          bass: 'Gładki, pulsujący sub-bas z lekką modulacją i wyraźnym sidechainem pod stopę.',
+          drums: 'Przesunięty rytm 2-step / 4x4 z lekkim swingiem (54–58%), chrupiącymi hi-hatami i klaśnięciem na 2 i 4.',
+          fx: 'Szum tła, krótkie risery szumowe i długie ogony pogłosu przy przejściach między sekcjami.'
+        },
+        stepByStep: [
+          'Krok 1 (Tempo i siatka): Wpisz u góry programu tempo 134 BPM i ustaw lekki swing (ok. 55%). Stwórz 6 kolorowych ścieżek zgodnie ze schematem powyżej.',
+          'Krok 2 (Groove bębnów): Postaw miękką stopę na 1 i 3 (albo 1, 2.5, 4 dla 2-stepu) i wyraźny snare/clap na 2 i 4. Między nimi rozrzuć hi-haty z różną głośnością (velocity), żeby rytm „pływał”.',
+          'Krok 3 (Pianino i Bas): Wklep akordy Am – F – C – G na niebieskiej ścieżce. Skopiuj ich dolne nuty na czerwoną ścieżkę basu i skróć je lekko przed każdą zmianą akordu.',
+          'Krok 4 (Klej i przestrzeń): Odetnij dół poniżej 120 Hz na wszystkim oprócz Stopy i Basów. Na wspólny Reverb wyślij wokal (30%) i pianino (20%), a na basie ustaw sidechain z Attack=1ms, Release=90ms, redukcja GR ok. -5 dB.'
+        ]
+      },
+      drill: {
+        title: 'Central Cee – Doja (inspiracja)',
+        genre: 'UK Drill',
+        bpm: 140,
+        key: 'Gm',
+        chords: 'Gm - Eb - Cm - D',
+        totalBars: 96,
+        tracks: {
+          vocal: 'Prosty, chwytliwy motyw lub sampel wokalny w pętli (często przyspieszony/przestrojony).',
+          lead: 'Mroczne, minimalistyczne dzwonki lub flet wchodzące w refrenie dla kontrastu.',
+          chords: 'Krótkie, napięte akordy fortepianu lub smyczków w niskim rejestrze (bez rozmywania).',
+          bass: 'Charakterystyczne, ślizgające się 808 (glide/slide) w wyższych oktawach na końcach taktów.',
+          drums: 'Typowy konturowy rytm hi-hatów (3-3-2), mocna stopa z przerwami i ostry werbel przesunięty w 2. połowie taktu.',
+          fx: 'Częste zatrzymania beatu (beat cut) przed wejściem zwrotki oraz krótkie efekty riser/zap.'
+        },
+        stepByStep: [
+          'Krok 1 (Tempo i kolory): Ustaw tempo 140 BPM i 6 ścieżek w kolorach ze schematu. UK Drill jest krótki i konkretny — celuj w 96 taktów.',
+          'Krok 2 (Werbel i Hi-haty): Na zielonej ścieżce postaw werbel (Snare) na 3. uderzeniu w 1. takcie, a w 2. takcie przesuń go na 4. Hi-haty ułóż w skaczący wzór (co 3 kratki, potem 3, potem 2).',
+          'Krok 3 (Ślizgające się 808): Na czerwonej ścieżce ułóż bazowy bas w tonacji Gm. Na końcu co 4. taktu dodaj nutę oktawę wyżej i włącz funkcję Slide/Portamento, żeby bas zrobił charakterystyczny „zjazd”.',
+          'Krok 4 (Czystość i uderzenie): Wytnij dół poniżej 130 Hz na melodii i samplach wokalnych. Na 808 daj bardzo szybki sidechain od Stopy (Attack=0ms, Release=35ms, GR ok. -3 do -4 dB), żeby stopa przebijała się przez miks jak młot.'
+        ]
+      }
+    };
+
+    let hasPaidMode = false;
+
+    function initToolsGrid() {
+      const grid = document.getElementById('toolsGrid');
+      grid.innerHTML = Object.entries(TOOLS_CATALOG).map(([cat, items]) => `
+        <div class="bg-slate-900/70 border border-slate-800 rounded-lg p-3 tool-category">
+          <div class="font-bold text-purple-300 mb-2">${cat}</div>
+          <div class="space-y-1.5">
+            ${items.map(item => `
+              <label class="flex items-center gap-2 text-slate-300 hover:text-white cursor-pointer tool-item" data-name="${item.toLowerCase()}">
+                <input type="checkbox" name="paidTool" value="${item}" onchange="updateSelectedCount()" class="rounded accent-purple-500" />
+                <span>${item}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function setPaidMode(enabled) {
+      hasPaidMode = enabled;
+      const panel = document.getElementById('paidToolsPanel');
+      const btnFree = document.getElementById('btnFreeOnly');
+      const btnPaid = document.getElementById('btnHasPaid');
+
+      if (enabled) {
+        panel.classList.remove('hidden');
+        btnPaid.className = 'px-4 py-2.5 rounded-xl border border-purple-500 bg-purple-500/20 text-purple-200 font-semibold text-sm transition cursor-pointer';
+        btnFree.className = 'px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 font-semibold text-sm transition cursor-pointer';
+      } else {
+        panel.classList.add('hidden');
+        btnFree.className = 'px-4 py-2.5 rounded-xl border border-emerald-500 bg-emerald-500/15 text-emerald-300 font-semibold text-sm transition cursor-pointer';
+        btnPaid.className = 'px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 text-slate-300 font-semibold text-sm transition cursor-pointer';
+      }
+    }
+
+    function filterTools() {
+      const q = document.getElementById('toolSearch').value.toLowerCase().trim();
+      document.querySelectorAll('.tool-item').forEach(el => {
+        const match = el.dataset.name.includes(q);
+        el.style.display = match ? 'flex' : 'none';
+      });
+    }
+
+    function updateSelectedCount() {
+      const count = document.querySelectorAll('input[name="paidTool"]:checked').length;
+      document.getElementById('selectedCount').textContent = count;
+    }
+
+    function clearPaidTools() {
+      document.querySelectorAll('input[name="paidTool"]:checked').forEach(cb => cb.checked = false);
+      updateSelectedCount();
+    }
+
+    function getSelectedPaidTools() {
+      if (!hasPaidMode) return [];
+      return Array.from(document.querySelectorAll('input[name="paidTool"]:checked')).map(el => el.value);
+    }
+
+    function showStatus(msg, isError = false) {
+      const el = document.getElementById('statusMsg');
+      el.classList.remove('hidden', 'text-emerald-400', 'text-rose-400', 'text-purple-300');
+      el.classList.add(isError ? 'text-rose-400' : 'text-purple-300');
+      el.textContent = msg;
+    }
+
+    function loadPreset(key) {
+      const data = PRESETS[key];
+      if (!data) return;
+      document.getElementById('statusMsg').classList.add('hidden');
+      renderBlueprint(data, getSelectedPaidTools());
+      document.getElementById('blueprintOutput').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function generateFromYouTube() {
+      const url = document.getElementById('youtubeUrl').value.trim();
+      if (!url || !url.includes('youtu')) {
+        showStatus('Wklej poprawny link do filmu na YouTube (np. https://www.youtube.com/watch?v=...)', true);
+        return;
+      }
+
+      const paidTools = getSelectedPaidTools();
+      const btn = document.getElementById('generateBtn');
+      btn.disabled = true;
+      btn.textContent = 'Analizuję utwór...';
+      showStatus('Łączę się z YouTube i AI — układam ściągę produkcyjną...');
+
+      try {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url, paidTools })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Błąd połączenia z serwerem /api/analyze');
+
+        document.getElementById('statusMsg').classList.add('hidden');
+        renderBlueprint(data, paidTools);
+        document.getElementById('blueprintOutput').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) {
+        showStatus('Błąd: ' + err.message + ' (upewnij się, że strona działa na Vercel z podpiętym plikiem api/analyze.js i kluczem GEMINI_API_KEY).', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ Generuj ściągę PDF';
+      }
+    }
+
+    function renderDiagram1SVG(data) {
+      return `
+      <svg viewBox="0 0 920 310" class="w-full h-auto rounded-xl border border-slate-700 bg-[#0f172a]">
+        <text x="460" y="28" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="bold">SCHEMAT ARANŻACJI — ${data.genre.toUpperCase()} (${data.bpm} BPM | ${data.key})</text>
+        <text x="460" y="46" text-anchor="middle" fill="#94a3b8" font-size="11">${data.title}</text>
+
+        <!-- Nagłówki sekcji -->
+        <g font-size="10" font-weight="bold" fill="#e2e8f0" text-anchor="middle">
+          <rect x="130" y="60" width="85" height="26" rx="4" fill="#1e293b"/><text x="172" y="77">Intro</text>
+          <rect x="219" y="60" width="90" height="26" rx="4" fill="#1e293b"/><text x="264" y="77">Verse 1</text>
+          <rect x="313" y="60" width="60" height="26" rx="4" fill="#334155"/><text x="343" y="77">Build 1</text>
+          <rect x="377" y="60" width="140" height="26" rx="4" fill="#4c1d95"/><text x="447" y="77">Drop 1</text>
+          <rect x="521" y="60" width="85" height="26" rx="4" fill="#1e293b"/><text x="563" y="77">Break</text>
+          <rect x="610" y="60" width="60" height="26" rx="4" fill="#334155"/><text x="640" y="77">Build 2</text>
+          <rect x="674" y="60" width="140" height="26" rx="4" fill="#581c87"/><text x="744" y="77">Drop 2</text>
+          <rect x="818" y="60" width="80" height="26" rx="4" fill="#1e293b"/><text x="858" y="77">Outro</text>
+        </g>
+
+        <!-- Etykiety ścieżek -->
+        <g font-size="11" font-weight="bold" fill="#ffffff">
+          <rect x="16" y="96" width="104" height="28" rx="6" fill="#7c3aed"/><text x="68" y="114" text-anchor="middle">Wokal</text>
+          <rect x="16" y="130" width="104" height="28" rx="6" fill="#d97706"/><text x="68" y="148" text-anchor="middle">Lead / Brassy</text>
+          <rect x="16" y="164" width="104" height="28" rx="6" fill="#2563eb"/><text x="68" y="182" text-anchor="middle">Akordy / Pad</text>
+          <rect x="16" y="198" width="104" height="28" rx="6" fill="#dc2626"/><text x="68" y="216" text-anchor="middle">Sub-bas / 808</text>
+          <rect x="16" y="232" width="104" height="28" rx="6" fill="#16a34a"/><text x="68" y="250" text-anchor="middle">Bębny / Break</text>
+          <rect x="16" y="266" width="104" height="28" rx="6" fill="#ca8a04"/><text x="68" y="284" text-anchor="middle">FX / Risery</text>
+        </g>
+
+        <!-- Klocki na osi czasu -->
+        <rect x="219" y="96" width="90" height="28" rx="5" fill="#7c3aed" opacity="0.85"/>
+        <rect x="313" y="96" width="60" height="28" rx="5" fill="#7c3aed" opacity="0.55"/>
+        <rect x="377" y="96" width="140" height="28" rx="5" fill="#7c3aed" opacity="0.9"/>
+        <rect x="521" y="96" width="85" height="28" rx="5" fill="#7c3aed" opacity="0.7"/>
+        <rect x="610" y="96" width="60" height="28" rx="5" fill="#7c3aed" opacity="0.55"/>
+        <rect x="674" y="96" width="140" height="28" rx="5" fill="#7c3aed" opacity="0.95"/>
+
+        <rect x="313" y="130" width="60" height="28" rx="5" fill="#d97706" opacity="0.5"/>
+        <rect x="377" y="130" width="140" height="28" rx="5" fill="#d97706" opacity="0.9"/>
+        <rect x="610" y="130" width="60" height="28" rx="5" fill="#d97706" opacity="0.5"/>
+        <rect x="674" y="130" width="140" height="28" rx="5" fill="#d97706" opacity="0.95"/>
+
+        <rect x="130" y="164" width="768" height="28" rx="5" fill="#2563eb" opacity="0.75"/>
+
+        <rect x="377" y="198" width="140" height="28" rx="5" fill="#dc2626" opacity="0.9"/>
+        <rect x="674" y="198" width="140" height="28" rx="5" fill="#dc2626" opacity="0.95"/>
+
+        <rect x="219" y="232" width="90" height="28" rx="5" fill="#16a34a" opacity="0.55"/>
+        <rect x="313" y="232" width="60" height="28" rx="5" fill="#16a34a" opacity="0.7"/>
+        <rect x="377" y="232" width="140" height="28" rx="5" fill="#16a34a" opacity="0.95"/>
+        <rect x="610" y="232" width="60" height="28" rx="5" fill="#16a34a" opacity="0.7"/>
+        <rect x="674" y="232" width="140" height="28" rx="5" fill="#16a34a" opacity="0.95"/>
+
+        <rect x="130" y="266" width="85" height="28" rx="5" fill="#ca8a04" opacity="0.7"/>
+        <polygon points="313,294 373,294 373,266" fill="#eab308" opacity="0.9"/>
+        <polygon points="377,266 420,294 377,294" fill="#facc15" opacity="0.9"/>
+        <polygon points="610,294 670,294 670,266" fill="#eab308" opacity="0.9"/>
+        <polygon points="674,266 717,294 674,294" fill="#facc15" opacity="0.9"/>
+        <rect x="818" y="266" width="80" height="28" rx="5" fill="#ca8a04" opacity="0.7"/>
+      </svg>`;
+    }
+
+    function renderBlueprint(data, paidTools) {
+      const paidBadge = paidTools.length
+        ? `<div class="mt-3 text-xs text-purple-300 bg-purple-950/50 border border-purple-700/50 rounded-lg px-3 py-2 inline-block">
+             Uwzględnione płatne narzędzia: <strong>${paidTools.join(', ')}</strong>
+           </div>`
+        : `<div class="mt-3 text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-700/40 rounded-lg px-3 py-2 inline-block">
+             Wersja 100% darmowa (Waveform Free / Vital / Spitfire LABS / Valhalla Supermassive / TDR Nova / ChowTapeModel)
+           </div>`;
+
+      const out = document.getElementById('blueprintOutput');
+      out.innerHTML = `
+        <!-- Nagłówek utworu -->
+        <section class="glass print-card rounded-2xl p-6">
+          <h2 class="text-2xl font-extrabold text-white print-text-dark mb-1">${data.title}</h2>
+          <p class="text-sm text-slate-400 print-muted">${data.genre} — kompletna ściąga produkcyjna</p>
+          ${paidBadge}
+
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
+            <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3 print-card">
+              <div class="text-[11px] uppercase text-slate-400 print-muted">Tempo</div>
+              <div class="text-lg font-bold text-white print-text-dark">${data.bpm} BPM</div>
+            </div>
+            <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3 print-card">
+              <div class="text-[11px] uppercase text-slate-400 print-muted">Tonacja</div>
+              <div class="text-lg font-bold text-white print-text-dark">${data.key}</div>
+            </div>
+            <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3 print-card">
+              <div class="text-[11px] uppercase text-slate-400 print-muted">Akordy bazowe</div>
+              <div class="text-sm font-bold text-white print-text-dark mt-0.5">${data.chords}</div>
+            </div>
+            <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3 print-card">
+              <div class="text-[11px] uppercase text-slate-400 print-muted">Długość</div>
+              <div class="text-lg font-bold text-white print-text-dark">${data.totalBars || 144} taktów</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Rys. 1: Schemat aranżacji -->
+        <section class="glass print-card rounded-2xl p-5">
+          <h3 class="text-lg font-bold text-white print-text-dark mb-3">1. Schemat graficzny aranżacji (Rys. 1)</h3>
+          ${renderDiagram1SVG(data)}
+          <p class="text-xs text-slate-400 print-muted mt-2">
+            Rys. 1. Oś czasu aranżacji (${data.bpm} BPM, tonacja ${data.key}) z podziałem na sekcje i 6 kolorowych ścieżek.
+          </p>
+        </section>
+
+        <!-- Rys. 2 / Opis 6 ścieżek -->
+        <section class="glass print-card rounded-2xl p-5">
+          <h3 class="text-lg font-bold text-white print-text-dark mb-3">2. Rola każdej z 6 ścieżek (Rys. 2)</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+            <div class="p-3 rounded-xl border-l-4 border-purple-500 bg-slate-900/70 print-card">
+              <div class="font-bold text-purple-300 print-text-dark">Wokal</div>
+              <p class="text-slate-300 print-muted mt-1">${data.tracks?.vocal || ''}</p>
+            </div>
+            <div class="p-3 rounded-xl border-l-4 border-amber-500 bg-slate-900/70 print-card">
+              <div class="font-bold text-amber-300 print-text-dark">Lead / Brassy / Synthy</div>
+              <p class="text-slate-300 print-muted mt-1">${data.tracks?.lead || ''}</p>
+            </div>
+            <div class="p-3 rounded-xl border-l-4 border-blue-500 bg-slate-900/70 print-card">
+              <div class="font-bold text-blue-300 print-text-dark">Pianino / Akordy / Pad</div>
+              <p class="text-slate-300 print-muted mt-1">${data.tracks?.chords || ''}</p>
+            </div>
+            <div class="p-3 rounded-xl border-l-4 border-red-500 bg-slate-900/70 print-card">
+              <div class="font-bold text-red-300 print-text-dark">Sub-bas / 808</div>
+              <p class="text-slate-300 print-muted mt-1">${data.tracks?.bass || ''}</p>
+            </div>
+            <div class="p-3 rounded-xl border-l-4 border-emerald-500 bg-slate-900/70 print-card">
+              <div class="font-bold text-emerald-300 print-text-dark">Bębny / Breakbeat</div>
+              <p class="text-slate-300 print-muted mt-1">${data.tracks?.drums || ''}</p>
+            </div>
+            <div class="p-3 rounded-xl border-l-4 border-yellow-500 bg-slate-900/70 print-card">
+              <div class="font-bold text-yellow-300 print-text-dark">FX / Risery / Atmosfera</div>
+              <p class="text-slate-300 print-muted mt-1">${data.tracks?.fx || ''}</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Instrukcja krok po kroku -->
+        <section class="glass print-card rounded-2xl p-5">
+          <h3 class="text-lg font-bold text-white print-text-dark mb-3">3. Instrukcja krok po kroku (klik po kliku)</h3>
+          <ol class="space-y-3">
+            ${(data.stepByStep || []).map((step, i) => `
+              <li class="p-4 rounded-xl bg-slate-900/75 border border-slate-800 text-sm text-slate-200 print-card print-text-dark leading-relaxed">
+                <span class="font-bold text-fuchsia-400 print-text-dark mr-1">${i + 1}.</span> ${step}
+              </li>
+            `).join('')}
+          </ol>
+        </section>
+      `;
+    }
+
+    initToolsGrid();
+    loadPreset('dnb');
+  </script>
+</body>
+</html>
