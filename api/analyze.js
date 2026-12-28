@@ -5,33 +5,39 @@ const MODELS = [
   'gemini-2.0-flash'
 ];
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 async function callGemini(model, apiKey, prompt) {
-  const aiRes = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json' }
-      })
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4500); // max 4.5 sekundy na model!
+
+  try {
+    const aiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' }
+        })
+      }
+    );
+
+    const aiJson = await aiRes.json();
+    if (!aiRes.ok || aiJson.error) {
+      throw new Error(aiJson.error?.message || aiRes.statusText);
     }
-  );
 
-  const aiJson = await aiRes.json();
-  if (!aiRes.ok || aiJson.error) {
-    throw new Error(aiJson.error?.message || aiRes.statusText);
+    const rawText = aiJson.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      throw new Error('Pusta odpowiedź z modelu ' + model);
+    }
+
+    const cleaned = rawText.replace(/```json|```/g, '').trim();
+    return JSON.parse(cleaned);
+  } finally {
+    clearTimeout(timeout);
   }
-
-  const rawText = aiJson.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) {
-    throw new Error('Pusta odpowiedź z modelu ' + model);
-  }
-
-  const cleaned = rawText.replace(/```json|```/g, '').trim();
-  return JSON.parse(cleaned);
 }
 
 export default async function handler(req, res) {
@@ -91,22 +97,19 @@ Zwróć WYŁĄCZNIE poprawny obiekt JSON w dokładnie takiej strukturze:
 }
 `;
 
-    // 3. Próbujemy modele po kolei (2 rundy z krótką pauzą)
+    // 3. Próbujemy modele po kolei (max 4.5s na każdy)
     let lastError = null;
-    for (let round = 0; round < 2; round++) {
-      for (const model of MODELS) {
-        try {
-          const blueprint = await callGemini(model, apiKey, prompt);
-          return res.status(200).json(blueprint);
-        } catch (err) {
-          lastError = err;
-        }
+    for (const model of MODELS) {
+      try {
+        const blueprint = await callGemini(model, apiKey, prompt);
+        return res.status(200).json(blueprint);
+      } catch (err) {
+        lastError = err;
       }
-      if (round === 0) await sleep(1200);
     }
 
     return res.status(503).json({
-      error: 'Wszystkie modele Gemini są chwilowo przeciążone. Spróbuj ponownie za chwilę. (' + (lastError?.message || 'brak odpowiedzi') + ')'
+      error: 'Serwery AI chwilowo nie odpowiadają (przeciążenie). Spróbuj za chwilę. (' + (lastError?.message || 'timeout') + ')'
     });
   } catch (err) {
     return res.status(500).json({ error: 'Błąd serwera: ' + err.message });
